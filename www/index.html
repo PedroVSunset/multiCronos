@@ -587,18 +587,38 @@ window.MultiCronosSync = {
     return true;
   }
 };
+
+// API pública para ações acionadas fora do escopo principal do app.
+window.MultiCronosBackup = {
+  async create(){
+    const ok=await mcCreateBackup('manual');
+    toast(ok?'Backup salvo no histórico':'Não foi possível salvar o backup');
+    return ok;
+  },
+  async download(id){
+    const list=await mcListBackups(),b=list.find(x=>x.id===id);
+    if(!b)return false;
+    mcDownloadData(b,`MultiCronos_backup_${b.createdAt.replace(/[:.]/g,'-')}.json`);
+    return true;
+  },
+  async restore(id){
+    if(!confirm('Restaurar esta versão? O estado atual será salvo antes da restauração.'))return false;
+    const ok=await mcRestoreBackup(id);
+    toast(ok?'Versão restaurada':'Não foi possível restaurar');
+    return ok;
+  }
+};
 })();
 
 
 document.addEventListener('click',async e=>{
   const create=e.target.closest('[data-create-backup]');
-  if(create){const ok=await mcCreateBackup('manual');toast(ok?'Backup salvo no histórico':'Não foi possível salvar o backup');return;}
+  if(create){await window.MultiCronosBackup?.create();return;}
   const download=e.target.closest('[data-bkp-download]');
-  if(download){const list=await mcListBackups(),b=list.find(x=>x.id===download.dataset.bkpDownload);if(b)mcDownloadData(b,`MultiCronos_backup_${b.createdAt.replace(/[:.]/g,'-')}.json`);return;}
+  if(download){await window.MultiCronosBackup?.download(download.dataset.bkpDownload);return;}
   const restore=e.target.closest('[data-bkp-restore]');
-  if(restore){if(!confirm('Restaurar esta versão? O estado atual será salvo antes da restauração.'))return;const ok=await mcRestoreBackup(restore.dataset.bkpRestore);toast(ok?'Versão restaurada':'Não foi possível restaurar');}
+  if(restore){await window.MultiCronosBackup?.restore(restore.dataset.bkpRestore);}
 });
-document.addEventListener('DOMContentLoaded',()=>mcRenderBackupHistory());
 
 
 
@@ -608,6 +628,7 @@ document.addEventListener('DOMContentLoaded',()=>mcRenderBackupHistory());
   const plugin=()=>window.Capacitor?.Plugins?.SyncthingFolder;
   const status=document.querySelector('#mcSyncPanel small');
   const setStatus=t=>{if(status)status.textContent=t;};
+  if(plugin() && status) status.textContent='No Android, escolha uma pasta compartilhada pelo Syncthing para salvar e importar o backup JSON.';
   document.getElementById('mcWebSyncChoose')?.addEventListener('click',async()=>{
     const p=plugin();
     if(!p){setStatus('No navegador, use Exportar JSON e mova o arquivo para a pasta Syncthing.');return;}
