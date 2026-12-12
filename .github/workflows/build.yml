@@ -30,6 +30,12 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
       - name: Instalar dependências
         run: npm install
@@ -37,7 +43,7 @@ jobs:
       - name: Gerar projeto Android
         run: npx cap add android
 
-      - name: Instalar e registrar plugin Syncthing
+      - name: Instalar e registrar plugin de pasta
         shell: bash
         run: |
           PACKAGE_DIR="android/app/src/main/java/com/multicronos/app"
@@ -47,6 +53,7 @@ jobs:
           ACTIVITY=$(find android/app/src/main/java -name MainActivity.java | head -n 1)
           if [ -z "$ACTIVITY" ]; then
             echo "MainActivity.java não encontrado"
+            find android/app/src/main/java -type f
             exit 1
           fi
 
@@ -58,7 +65,8 @@ jobs:
           if "SyncthingFolderPlugin" not in s:
               s = s.replace(
                   "import com.getcapacitor.BridgeActivity;",
-                  "import com.getcapacitor.BridgeActivity;\nimport com.multicronos.app.SyncthingFolderPlugin;"
+                  "import com.getcapacitor.BridgeActivity;\n"
+                  "import com.multicronos.app.SyncthingFolderPlugin;"
               )
               s = s.replace(
                   "public class MainActivity extends BridgeActivity {",
@@ -79,7 +87,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --stacktrace
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
