@@ -3,7 +3,7 @@ name: Build MultiCronos APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
 
 permissions:
   contents: read
@@ -21,67 +21,59 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
 
       - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 17
 
+      # Não usar android-actions/setup-android@v3 aqui:
+      # no log enviado, essa action tentou instalar o pacote obsoleto "tools".
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Instalar pacotes do Android SDK
+        shell: bash
         run: |
-          sdkmanager --install "platform-tools"
-          sdkmanager --install "platforms;android-35"
-          sdkmanager --install "build-tools;35.0.0"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager não encontrado em $SDK_ROOT/cmdline-tools"
+            exit 1
+          fi
+
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+          yes | "$SDKMANAGER" --licenses
+
+          "$SDKMANAGER" --install "platform-tools"
+          "$SDKMANAGER" --install "platforms;android-35"
+          "$SDKMANAGER" --install "build-tools;35.0.0"
+
+      - name: Verificar arquivos do projeto
+        shell: bash
+        run: |
+          test -f package.json || { echo "ERRO: package.json não encontrado"; exit 1; }
+          test -f capacitor.config.json -o -f capacitor.config.ts -o -f capacitor.config.js || {
+            echo "ERRO: arquivo capacitor.config não encontrado"
+            exit 1
+          }
+          test -f www/index.html || {
+            echo "ERRO: www/index.html não encontrado. Coloque o HTML do MultiCronos em www/index.html."
+            exit 1
+          }
 
       - name: Instalar dependências
         run: npm install
 
-      - name: Gerar projeto Android
-        run: npx cap add android
-
-      - name: Instalar e registrar plugin de pasta
+      - name: Garantir plataforma Android
         shell: bash
         run: |
-          PACKAGE_DIR="android/app/src/main/java/com/multicronos/app"
-          mkdir -p "$PACKAGE_DIR"
-          cp native-plugin/SyncthingFolderPlugin.java "$PACKAGE_DIR/SyncthingFolderPlugin.java"
-
-          ACTIVITY=$(find android/app/src/main/java -name MainActivity.java | head -n 1)
-          if [ -z "$ACTIVITY" ]; then
-            echo "MainActivity.java não encontrado"
-            find android/app/src/main/java -type f
-            exit 1
+          if [ ! -d android ]; then
+            npm install @capacitor/android
+            npx cap add android
           fi
-
-          python3 - "$ACTIVITY" <<'PY'
-          import sys
-          from pathlib import Path
-
-          p = Path(sys.argv[1])
-          source = p.read_text()
-
-          if "SyncthingFolderPlugin" not in source:
-              source = source.replace(
-                  "import com.getcapacitor.BridgeActivity;",
-                  "import com.getcapacitor.BridgeActivity;\n"
-                  "import com.multicronos.app.SyncthingFolderPlugin;"
-              )
-              source = source.replace(
-                  "public class MainActivity extends BridgeActivity {",
-                  "public class MainActivity extends BridgeActivity {\n"
-                  "    @Override\n"
-                  "    public void onCreate(android.os.Bundle savedInstanceState) {\n"
-                  "        registerPlugin(SyncthingFolderPlugin.class);\n"
-                  "        super.onCreate(savedInstanceState);\n"
-                  "    }\n"
-              )
-
-          p.write_text(source)
-          PY
 
       - name: Sincronizar Capacitor
         run: npx cap sync android
