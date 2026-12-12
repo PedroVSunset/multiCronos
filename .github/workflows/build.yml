@@ -22,11 +22,19 @@ jobs:
         with:
           node-version: 20
 
-      - name: Configurar Java
+      - name: Configurar Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '21'
+
+      - name: Confirmar versão do Java
+        shell: bash
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME"
+          java -version
+          javac -version
+          echo "GRADLE_OPTS=-Dorg.gradle.java.home=$JAVA_HOME" >> "$GITHUB_ENV"
 
       - name: Configurar Android SDK
         shell: bash
@@ -43,8 +51,6 @@ jobs:
             exit 1
           fi
 
-          # sdkmanager fecha a entrada assim que termina; por isso ignoramos
-          # apenas o SIGPIPE do comando yes, verificando o status do sdkmanager.
           set +o pipefail
           yes | "$SDKMANAGER" --licenses
           SDKMANAGER_STATUS=${PIPESTATUS[1]}
@@ -88,11 +94,15 @@ jobs:
       - name: Sincronizar Capacitor
         run: npx cap sync android
 
+      - name: Confirmar Java usado pelo Gradle
+        working-directory: android
+        run: ./gradlew --version
+
       - name: Compilar APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" assembleDebug --stacktrace
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
