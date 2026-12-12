@@ -28,8 +28,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # Não usar android-actions/setup-android@v3 aqui:
-      # no log enviado, essa action tentou instalar o pacote obsoleto "tools".
       - name: Configurar Android SDK
         shell: bash
         run: |
@@ -39,27 +37,25 @@ jobs:
 
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
           if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager não encontrado em $SDK_ROOT/cmdline-tools"
+            echo "ERRO: sdkmanager não encontrado em $SDK_ROOT/cmdline-tools"
             exit 1
           fi
 
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           yes | "$SDKMANAGER" --licenses
-
           "$SDKMANAGER" --install "platform-tools"
           "$SDKMANAGER" --install "platforms;android-35"
           "$SDKMANAGER" --install "build-tools;35.0.0"
 
-      - name: Verificar arquivos do projeto
+      - name: Verificar estrutura do projeto
         shell: bash
         run: |
-          test -f package.json || { echo "ERRO: package.json não encontrado"; exit 1; }
-          test -f capacitor.config.json -o -f capacitor.config.ts -o -f capacitor.config.js || {
-            echo "ERRO: arquivo capacitor.config não encontrado"
+          test -f package.json || { echo "ERRO: package.json não encontrado na raiz"; exit 1; }
+          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ] && [ ! -f capacitor.config.js ]; then
+            echo "ERRO: capacitor.config.json/ts/js não encontrado na raiz"
             exit 1
-          }
+          fi
           test -f www/index.html || {
-            echo "ERRO: www/index.html não encontrado. Coloque o HTML do MultiCronos em www/index.html."
+            echo "ERRO: www/index.html não encontrado. O HTML do MultiCronos precisa estar nessa pasta."
             exit 1
           }
 
