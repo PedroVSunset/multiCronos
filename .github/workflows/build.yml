@@ -31,6 +31,8 @@ jobs:
       - name: Configurar Android SDK
         shell: bash
         run: |
+          set -euo pipefail
+
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
@@ -41,7 +43,18 @@ jobs:
             exit 1
           fi
 
+          # sdkmanager fecha a entrada assim que termina; por isso ignoramos
+          # apenas o SIGPIPE do comando yes, verificando o status do sdkmanager.
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses
+          SDKMANAGER_STATUS=${PIPESTATUS[1]}
+          set -o pipefail
+
+          if [ "$SDKMANAGER_STATUS" -ne 0 ]; then
+            echo "ERRO: sdkmanager --licenses falhou (código $SDKMANAGER_STATUS)"
+            exit "$SDKMANAGER_STATUS"
+          fi
+
           "$SDKMANAGER" --install "platform-tools"
           "$SDKMANAGER" --install "platforms;android-35"
           "$SDKMANAGER" --install "build-tools;35.0.0"
@@ -50,10 +63,12 @@ jobs:
         shell: bash
         run: |
           test -f package.json || { echo "ERRO: package.json não encontrado na raiz"; exit 1; }
+
           if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ] && [ ! -f capacitor.config.js ]; then
             echo "ERRO: capacitor.config.json/ts/js não encontrado na raiz"
             exit 1
           fi
+
           test -f www/index.html || {
             echo "ERRO: www/index.html não encontrado. O HTML do MultiCronos precisa estar nessa pasta."
             exit 1
