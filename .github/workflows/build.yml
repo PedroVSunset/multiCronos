@@ -30,12 +30,12 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          accept-android-sdk-licenses: true
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+
+      - name: Instalar pacotes do Android SDK
+        run: |
+          sdkmanager --install "platform-tools"
+          sdkmanager --install "platforms;android-35"
+          sdkmanager --install "build-tools;35.0.0"
 
       - name: Instalar dependências
         run: npm install
@@ -60,15 +60,17 @@ jobs:
           python3 - "$ACTIVITY" <<'PY'
           import sys
           from pathlib import Path
+
           p = Path(sys.argv[1])
-          s = p.read_text()
-          if "SyncthingFolderPlugin" not in s:
-              s = s.replace(
+          source = p.read_text()
+
+          if "SyncthingFolderPlugin" not in source:
+              source = source.replace(
                   "import com.getcapacitor.BridgeActivity;",
                   "import com.getcapacitor.BridgeActivity;\n"
                   "import com.multicronos.app.SyncthingFolderPlugin;"
               )
-              s = s.replace(
+              source = source.replace(
                   "public class MainActivity extends BridgeActivity {",
                   "public class MainActivity extends BridgeActivity {\n"
                   "    @Override\n"
@@ -77,7 +79,8 @@ jobs:
                   "        super.onCreate(savedInstanceState);\n"
                   "    }\n"
               )
-          p.write_text(s)
+
+          p.write_text(source)
           PY
 
       - name: Sincronizar Capacitor
