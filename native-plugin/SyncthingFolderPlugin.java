@@ -5,6 +5,7 @@ import android.net.Uri;
 import android.database.Cursor;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import androidx.activity.result.ActivityResult;
 
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.ActivityCallback;
