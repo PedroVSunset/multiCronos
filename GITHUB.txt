@@ -1,0 +1,10 @@
+GITHUB — PASSO A PASSO
+
+1. Crie um repositório vazio no GitHub.
+2. Extraia o ZIP deste projeto.
+3. Envie o conteúdo extraído para a raiz do repositório (não envie apenas o ZIP).
+4. Faça commit na branch main.
+5. Entre em Actions e abra "Build MultiCronos APK".
+6. Aguarde terminar e baixe "MultiCronos-debug-apk" em Artifacts.
+
+O workflow está em .github/workflows/build.yml.
