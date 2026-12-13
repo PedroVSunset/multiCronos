@@ -103,14 +103,32 @@ async function mcReadIndexedDB(){
 }
 
 const MC_BACKUP_LIMIT=30;
+const MC_BACKUP_STORAGE_KEY='mc-backups-v1';
 function mcBackupId(){return 'bkp-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);}
+function mcLocalBackups(){
+  const saved=localStorage.getItem(MC_BACKUP_STORAGE_KEY);
+  if(!saved)return [];
+  const backups=JSON.parse(saved);
+  if(!Array.isArray(backups))throw new Error('Histórico de backups inválido.');
+  return backups;
+}
+function mcStoreLocalBackup(backup){
+  const backups=mcLocalBackups();
+  backups.unshift(backup);
+  localStorage.setItem(MC_BACKUP_STORAGE_KEY,JSON.stringify(backups.slice(0,MC_BACKUP_LIMIT)));
+  return true;
+}
+function mcTryStoreLocalBackup(backup){
+  try{return mcStoreLocalBackup(backup)}catch{return false}
+}
 async function mcCreateBackup(reason='automático'){
-  const db=await mcOpenDB();if(!db)return false;
   const snapshot=mcStateSnapshot();
+  const backup={id:mcBackupId(),createdAt:snapshot.updatedAt,reason,schemaVersion:MC_STORAGE.schemaVersion,data:snapshot.data};
+  const db=await mcOpenDB();if(!db)return mcTryStoreLocalBackup(backup);
   return new Promise(resolve=>{
     try{
       const tx=db.transaction('backups','readwrite'),store=tx.objectStore('backups');
-      store.put({id:mcBackupId(),createdAt:snapshot.updatedAt,reason,schemaVersion:MC_STORAGE.schemaVersion,data:snapshot.data});
+      store.put(backup);
       tx.oncomplete=async()=>{
         try{
           const all=await mcListBackups();
@@ -119,26 +137,39 @@ async function mcCreateBackup(reason='automático'){
             all.slice(MC_BACKUP_LIMIT).forEach(x=>st.delete(x.id));
           }
           resolve(true);
-        }catch{resolve(true);}
+        }catch{resolve(mcTryStoreLocalBackup(backup));}
       };
-      tx.onerror=()=>resolve(false);tx.onabort=()=>resolve(false);
-    }catch{resolve(false);}
+      tx.onerror=()=>resolve(mcTryStoreLocalBackup(backup));tx.onabort=()=>resolve(mcTryStoreLocalBackup(backup));
+    }catch{resolve(mcTryStoreLocalBackup(backup));}
   });
 }
 async function mcListBackups(){
-  const db=await mcOpenDB();if(!db)return [];
+  const db=await mcOpenDB();if(!db)return mcLocalBackups();
   return new Promise(resolve=>{
     try{
       const req=db.transaction('backups','readonly').objectStore('backups').getAll();
-      req.onsuccess=()=>resolve((req.result||[]).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
-      req.onerror=()=>resolve([]);
-    }catch{resolve([]);}
+      req.onsuccess=()=>resolve([...(req.result||[]),...mcLocalBackups()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
+      req.onerror=()=>resolve(mcLocalBackups());
+    }catch{resolve(mcLocalBackups());}
   });
 }
 async function mcRestoreBackup(id){
-  const db=await mcOpenDB();if(!db)return false;
+  const db=await mcOpenDB();if(!db){
+    const backup=mcLocalBackups().find(item=>item.id===id);
+    if(!backup?.data||!Array.isArray(backup.data.timers))return false;
+    await mcCreateBackup('antes de restaurar');
+    timers=backup.data.timers.map(t=>({target:0,archived:false,...t}));
+    groups=Array.isArray(backup.data.groups)?backup.data.groups:groups;
+    trash=Array.isArray(backup.data.trash)?backup.data.trash:[];
+    S={...S,...(backup.data.S||{})};
+    save();render();return true;
+  }
   const backup=await new Promise(resolve=>{
-    try{const req=db.transaction('backups','readonly').objectStore('backups').get(id);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>resolve(null);}catch{resolve(null);}
+    try{
+      const req=db.transaction('backups','readonly').objectStore('backups').get(id);
+      req.onsuccess=()=>resolve(req.result||mcLocalBackups().find(item=>item.id===id)||null);
+      req.onerror=()=>resolve(mcLocalBackups().find(item=>item.id===id)||null);
+    }catch{resolve(mcLocalBackups().find(item=>item.id===id)||null);}
   });
   if(!backup?.data||!Array.isArray(backup.data.timers))return false;
   await mcCreateBackup('antes de restaurar');
@@ -262,7 +293,7 @@ document.querySelectorAll('[data-st]').forEach(n=>{const t=by(n.dataset.st),s=st
 const s=stats();document.querySelectorAll('[data-s]').forEach(n=>n.textContent=n.dataset.s==='run'?s.run:short(s[n.dataset.s]));const r=timers.filter(t=>t.running);$('#rc').textContent=`${r.length} rodando`;$('#pulse').classList.toggle('off',!r.length);document.title=r.length?`${clock2(el(r[0]))} · ${r[0].name} — MultiCronos`:'MultiCronos'}
 const clock2=ms=>{const{d,h,m,s}=parts(ms);return(d?d+'d ':'')+`${p2(h)}:${p2(m)}:${p2(s)}`};
 const act=(fn,msg,undo)=>{const s=undo?snap():null;fn();render();if(msg)toast(msg,s)};
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b){
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b){
  const card=e.target.closest('.card[data-id]');
  if(card&&!e.target.closest('input,select,textarea,label,.menu')){const timer=by(card.dataset.id);if(timer){toggle(timer);menu=null;render()}return}
  if(menu){menu=null;render()}return
@@ -305,8 +336,15 @@ else if(d.color){const f=$('#tf');f.color.value=d.color;f.querySelectorAll('.cb'
 else if(d.dsess){const[id,i]=d.dsess.split(':'),t=by(id),s=t.history[i],sn=snap();t.elapsed=Math.max(0,t.elapsed-s.duration);t.history.splice(i,1);histModal(t);render();toast('Sessão removida',sn)}
 else if(d.csv!==undefined){const rows=[['Cronômetro','Grupo','Início','Duração (s)'],...sessions(timers).map(s=>[s.t.name,grp(s.t.group)?.name||'',new Date(s.start).toISOString(),Math.round(s.duration/1e3)])];dl(rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n'),'multicronos-historico.csv','text/csv')}
 else if(d.clearh!==undefined){act(()=>timers.forEach(t=>t.history=[]),'Histórico limpo',1)}
-else if(d.export!==undefined){dl(JSON.stringify({app:'MultiCronos',formatVersion:1,createdAt:new Date().toISOString(),timers,groups,trash,S},null,2),'MultiCronos_backup.json','application/json')}});
-function dl(txt,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
+else if(d.export!==undefined){
+const data={app:'MultiCronos',formatVersion:1,createdAt:new Date().toISOString(),timers,groups,trash,S};
+const p=window.Capacitor?.Plugins?.SyncthingFolder;
+if(p?.exportBackup){
+try{const result=await p.exportBackup({filename:'MultiCronos_backup.json',content:JSON.stringify(data,null,2)});if(!result?.cancelled)toast('Backup exportado.');}
+catch(err){toast('Falha ao exportar backup: '+(err.message||'erro'))}
+}else dl(JSON.stringify(data,null,2),'MultiCronos_backup.json','application/json')
+}});
+function dl(txt,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 mr.addEventListener('click',e=>{if(e.target.dataset.ov!==undefined)mr.innerHTML=''});
 document.addEventListener('submit',e=>{if(!e.target.matches('#mr form'))return;e.preventDefault();const f=new FormData(e.target);
 if(e.target.id==='bulkMoveForm'){const destination=f.get('destination'),ids=new Set(selected);timers.forEach(t=>{if(ids.has(t.id))t.group=destination});selected.clear();editMode=false;mr.innerHTML='';render();toast('Cronômetros movidos')}
@@ -397,6 +435,20 @@ window.MultiCronosBackup = {
 
 
 document.addEventListener('click',async e=>{
+  const input=e.target.closest('#imp');
+  if(input){
+    const p=window.Capacitor?.Plugins?.SyncthingFolder;
+    if(p?.importBackup){
+      e.preventDefault();
+      try{
+        const result=await p.importBackup();
+        if(result?.cancelled)return;
+        await window.MultiCronosSync.importData(JSON.parse(result.content));
+        toast('Backup importado.');
+      }catch(err){toast('Falha ao importar backup: '+(err.message||'erro'))}
+    }
+    return;
+  }
   const create=e.target.closest('[data-create-backup]');
   if(create){await window.MultiCronosBackup?.create();return;}
   const download=e.target.closest('[data-bkp-download]');

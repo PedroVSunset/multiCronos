@@ -107,6 +107,69 @@ public class SyncthingFolderPlugin extends Plugin {
         } catch (Exception e) { call.reject("Falha ao ler backup", e); }
     }
 
+    @PluginMethod
+    public void exportBackup(PluginCall call) {
+        String content = call.getString("content");
+        if (content == null) { call.reject("Conteúdo ausente"); return; }
+        String filename = call.getString("filename");
+        if (filename == null || filename.isEmpty()) filename = "MultiCronos_backup.json";
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, filename);
+        startActivityForResult(call, intent, result -> {
+            if (result.getResultCode() != android.app.Activity.RESULT_OK || result.getData() == null) {
+                JSObject cancelled = new JSObject();
+                cancelled.put("cancelled", true);
+                call.resolve(cancelled);
+                return;
+            }
+            Uri uri = result.getData().getData();
+            if (uri == null) { call.reject("Arquivo inválido"); return; }
+            try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+                if (out == null) throw new IOException("Não foi possível abrir o arquivo");
+                out.write(content.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                JSObject response = new JSObject();
+                response.put("cancelled", false);
+                call.resolve(response);
+            } catch (Exception e) {
+                call.reject("Falha ao exportar backup", e);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void importBackup(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        startActivityForResult(call, intent, result -> {
+            if (result.getResultCode() != android.app.Activity.RESULT_OK || result.getData() == null) {
+                JSObject cancelled = new JSObject();
+                cancelled.put("cancelled", true);
+                call.resolve(cancelled);
+                return;
+            }
+            Uri uri = result.getData().getData();
+            if (uri == null) { call.reject("Arquivo inválido"); return; }
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri);
+                 ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                if (in == null) throw new IOException("Não foi possível abrir o arquivo");
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = in.read(buffer)) != -1) bytes.write(buffer, 0, count);
+                JSObject response = new JSObject();
+                response.put("cancelled", false);
+                response.put("content", bytes.toString(StandardCharsets.UTF_8.name()));
+                call.resolve(response);
+            } catch (Exception e) {
+                call.reject("Falha ao importar backup", e);
+            }
+        });
+    }
+
     private Uri findFile(Uri tree, String name) throws Exception {
         String treeId = DocumentsContract.getTreeDocumentId(tree);
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, treeId);

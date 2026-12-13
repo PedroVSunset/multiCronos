@@ -1,6 +1,6 @@
 1. Execute `npm install` e `npx cap add android`.
-2. Copie `native-plugin/SyncthingFolderPlugin.java` para `android/app/src/main/java/com/multicronos/app/`.
-3. Em `MainActivity.java`, registre o plugin antes de `super.onCreate`:
-   `registerPlugin(com.multicronos.app.SyncthingFolderPlugin.class);`
-4. Execute `npx cap sync android`.
-5. Abra com `npx cap open android` e compile o APK pelo Android Studio.
+2. Copie `native-plugin/SyncthingFolderPlugin.java` e `native-plugin/MainActivity.java` para `android/app/src/main/java/com/multicronos/app/`, substituindo o `MainActivity.java` gerado.
+3. Execute `npx cap sync android`.
+4. Abra com `npx cap open android` e compile o APK pelo Android Studio.
+
+O workflow `Build MultiCronos APK` copia automaticamente esses arquivos antes de sincronizar e compilar. A atividade nativa ativa o modo imersivo e registra o seletor de pasta e os seletores de importação/exportação de JSON.

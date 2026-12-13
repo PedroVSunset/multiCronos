@@ -91,6 +91,14 @@ jobs:
             npx cap add android
           fi
 
+      - name: Instalar integração nativa do MultiCronos
+        shell: bash
+        run: |
+          JAVA_DIR=android/app/src/main/java/com/multicronos/app
+          mkdir -p "$JAVA_DIR"
+          cp native-plugin/SyncthingFolderPlugin.java "$JAVA_DIR/SyncthingFolderPlugin.java"
+          cp native-plugin/MainActivity.java "$JAVA_DIR/MainActivity.java"
+
       - name: Sincronizar Capacitor
         run: npx cap sync android
 
