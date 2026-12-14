@@ -5,8 +5,10 @@ import android.net.Uri;
 import android.database.Cursor;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import androidx.activity.result.ActivityResult;
 
 import com.getcapacitor.*;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -25,23 +27,26 @@ public class SyncthingFolderPlugin extends Plugin {
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                 | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(call, intent, (result) -> {
-            if (result.getResultCode() != android.app.Activity.RESULT_OK || result.getData() == null) {
-                call.reject("Seleção cancelada");
-                return;
-            }
-            Uri uri = result.getData().getData();
-            if (uri == null) { call.reject("Pasta inválida"); return; }
-            int flags = result.getData().getFlags()
-                    & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            getContext().getContentResolver().takePersistableUriPermission(uri, flags);
-            folderUri = uri;
-            getContext().getSharedPreferences("multicronos_sync", 0).edit()
-                    .putString("tree_uri", uri.toString()).apply();
-            JSObject out = new JSObject();
-            out.put("name", queryDisplayName(uri));
-            call.resolve(out);
-        });
+        startActivityForResult(call, intent, "chooseFolderResult");
+    }
+
+    @ActivityCallback
+    private void chooseFolderResult(PluginCall call, ActivityResult result) {
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || result.getData() == null) {
+            call.reject("Seleção cancelada");
+            return;
+        }
+        Uri uri = result.getData().getData();
+        if (uri == null) { call.reject("Pasta inválida"); return; }
+        int flags = result.getData().getFlags()
+                & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        getContext().getContentResolver().takePersistableUriPermission(uri, flags);
+        folderUri = uri;
+        getContext().getSharedPreferences("multicronos_sync", 0).edit()
+                .putString("tree_uri", uri.toString()).apply();
+        JSObject out = new JSObject();
+        out.put("name", queryDisplayName(uri));
+        call.resolve(out);
     }
 
     private Uri getFolderUri() {
@@ -105,6 +110,76 @@ public class SyncthingFolderPlugin extends Plugin {
             }
             result.put("content", content.toString()); call.resolve(result);
         } catch (Exception e) { call.reject("Falha ao ler backup", e); }
+    }
+
+    @PluginMethod
+    public void exportBackup(PluginCall call) {
+        String content = call.getString("content");
+        if (content == null) { call.reject("Conteúdo ausente"); return; }
+        String filename = call.getString("filename");
+        if (filename == null || filename.isEmpty()) filename = "MultiCronos_backup.json";
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, filename);
+        startActivityForResult(call, intent, "exportBackupResult");
+    }
+
+    @ActivityCallback
+    private void exportBackupResult(PluginCall call, ActivityResult result) {
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || result.getData() == null) {
+            JSObject cancelled = new JSObject();
+            cancelled.put("cancelled", true);
+            call.resolve(cancelled);
+            return;
+        }
+        Uri uri = result.getData().getData();
+        if (uri == null) { call.reject("Arquivo inválido"); return; }
+        String content = call.getString("content");
+        try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) throw new IOException("Não foi possível abrir o arquivo");
+            out.write(content.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            JSObject response = new JSObject();
+            response.put("cancelled", false);
+            call.resolve(response);
+        } catch (Exception e) {
+            call.reject("Falha ao exportar backup", e);
+        }
+    }
+
+    @PluginMethod
+    public void importBackup(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        startActivityForResult(call, intent, "importBackupResult");
+    }
+
+    @ActivityCallback
+    private void importBackupResult(PluginCall call, ActivityResult result) {
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || result.getData() == null) {
+            JSObject cancelled = new JSObject();
+            cancelled.put("cancelled", true);
+            call.resolve(cancelled);
+            return;
+        }
+        Uri uri = result.getData().getData();
+        if (uri == null) { call.reject("Arquivo inválido"); return; }
+        try (InputStream in = getContext().getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            if (in == null) throw new IOException("Não foi possível abrir o arquivo");
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            JSObject response = new JSObject();
+            response.put("cancelled", false);
+            response.put("content", bytes.toString(StandardCharsets.UTF_8.name()));
+            call.resolve(response);
+        } catch (Exception e) {
+            call.reject("Falha ao importar backup", e);
+        }
     }
 
     private Uri findFile(Uri tree, String name) throws Exception {
