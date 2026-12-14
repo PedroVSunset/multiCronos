@@ -11,6 +11,8 @@ pause:'<rect x="6" y="4.5" width="4" height="15" rx="1.3" fill="currentColor"/><
 reset:'<path d="M3.5 12a8.5 8.5 0 1 0 2.8-6.3L3.5 8.5M3.5 3.5v5h5"/>',
 clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.2 1.8"/>',
 more:'<circle cx="12" cy="5" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/>',
+menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+search:'<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.3-4.3"/>',
 edit:'<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14 7 3 3"/>',
 copy:'<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/>',
 trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/>',
@@ -294,7 +296,7 @@ else if(d.delgroup){const g=grp(d.delgroup);if(g)modal(`<div class="mh"><h2>Excl
 else if(d.confirmdelgroup){const g=grp(d.confirmdelgroup);if(g){timers.forEach(t=>{if(t.group===g.id)t.group='' });groups=groups.filter(x=>x.id!==g.id);mr.innerHTML='';render();toast('Grupo excluído; cronômetros preservados')}}
 else if(d.delgroupall){const g=grp(d.delgroupall);if(g){const count=timers.filter(t=>t.group===g.id).length;modal(`<div class="mh"><h2>Excluir grupo e cronômetros?</h2><button class="ib" data-close>${ic('x',16)}</button></div><p>Isso excluirá <strong>${esc(g.name)}</strong> e ${count} cronômetro(s) associados, incluindo seus históricos. Essa ação não poderá ser desfeita sem um backup.</p><div class="ma"><button class="btn" data-close>Cancelar</button><button class="btn danger" data-confirmdelall="${esc(g.id)}">Excluir tudo</button></div>`)}}
 else if(d.confirmdelall){const id=d.confirmdelall;timers=timers.filter(t=>t.group!==id);groups=groups.filter(g=>g.id!==id);mr.innerHTML='';render();toast('Grupo e cronômetros excluídos')}
-else if(d.nav){view=d.nav;query='';filter='all';gf='';menu=null;render()}
+else if(d.nav){view=d.nav;query='';filter='all';gf='';menu=null;render();document.body.classList.remove('nav-open')}
 else if(d.quicktheme){const id=d.quicktheme;S.quickThemes=S.quickThemes||['light','dark'];if(S.quickThemes.includes(id)){if(S.quickThemes.length>1)S.quickThemes=S.quickThemes.filter(x=>x!==id)}else if(S.quickThemes.length<2)S.quickThemes.push(id);else{toast('Escolha somente dois temas principais');return}render()}
 else if(d.theme){S.theme=d.theme;render()}
 else if(d.accent){S.accent=d.accent;render()}
@@ -305,7 +307,10 @@ else if(d.color){const f=$('#tf');f.color.value=d.color;f.querySelectorAll('.cb'
 else if(d.dsess){const[id,i]=d.dsess.split(':'),t=by(id),s=t.history[i],sn=snap();t.elapsed=Math.max(0,t.elapsed-s.duration);t.history.splice(i,1);histModal(t);render();toast('Sessão removida',sn)}
 else if(d.csv!==undefined){const rows=[['Cronômetro','Grupo','Início','Duração (s)'],...sessions(timers).map(s=>[s.t.name,grp(s.t.group)?.name||'',new Date(s.start).toISOString(),Math.round(s.duration/1e3)])];dl(rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n'),'multicronos-historico.csv','text/csv')}
 else if(d.clearh!==undefined){act(()=>timers.forEach(t=>t.history=[]),'Histórico limpo',1)}
-else if(d.export!==undefined){dl(JSON.stringify({app:'MultiCronos',formatVersion:1,createdAt:new Date().toISOString(),timers,groups,trash,S},null,2),'MultiCronos_backup.json','application/json')}});
+else if(d.export!==undefined){dl(JSON.stringify({app:'MultiCronos',formatVersion:1,createdAt:new Date().toISOString(),timers,groups,trash,S},null,2),'MultiCronos_backup.json','application/json')}
+else if(d.navtoggle!==undefined){document.body.classList.toggle('nav-open')}
+else if(d.closenav!==undefined){document.body.classList.remove('nav-open')}
+else if(d.searchtoggle!==undefined){document.body.classList.remove('nav-open');if(!['timers','favorites','archived'].includes(view)){view='timers';render()}const s=$('#search');if(s){s.scrollIntoView({behavior:'smooth',block:'center'});s.focus()}}});
 function dl(txt,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
 mr.addEventListener('click',e=>{if(e.target.dataset.ov!==undefined)mr.innerHTML=''});
 document.addEventListener('submit',e=>{if(!e.target.matches('#mr form'))return;e.preventDefault();const f=new FormData(e.target);
@@ -351,6 +356,8 @@ r.readAsText(file);
 }
 });
 $('#newt').onclick=()=>form();$('#pauseall').onclick=()=>{if(timers.some(t=>t.running))act(()=>timers.forEach(pause),'Todos pausados')};
+$('#navtoggle').innerHTML=ic('menu',20);$('#sidebarClose').innerHTML=ic('x',18);$('#searchToggle').innerHTML=ic('search',19);
+$('#navBackdrop').onclick=()=>document.body.classList.remove('nav-open');
 addEventListener('keydown',e=>{const typing=/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);if(e.key==='Escape')mr.innerHTML='';else if(!typing&&!e.metaKey&&!e.ctrlKey){if(e.key==='n'||e.key==='N'){e.preventDefault();form()}else if(e.key==='/'){const s=$('#search');if(s){e.preventDefault();s.focus()}}}});
 $('#logo').innerHTML=ic('timer',22);$('#pauseall').innerHTML=ic('pause',14)+' Pausar todos';$('#newt').innerHTML=ic('plus',16)+' Novo cronômetro';
 setInterval(tick,500);render();
