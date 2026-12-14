@@ -209,3 +209,26 @@ h1{font-size:25px;letter-spacing:-.6px}
 .card:has(.menu){z-index:50}
 .card .menu{z-index:80}
 
+/* Menu mobile: vira um painel deslizante (drawer) aberto pelo botão de 3 linhas */
+.navtoggle{display:none;position:fixed;top:max(14px,env(safe-area-inset-top));right:14px;z-index:95;width:42px;height:42px;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.navtoggle.searchtoggle{right:64px}
+body.nav-open .searchtoggle{display:none}
+.sidebar-close{display:none}
+.nav-backdrop{display:none;position:fixed;inset:0;background:#0008;backdrop-filter:blur(3px);z-index:90}
+@media(max-width:650px){
+  .navtoggle{display:flex}
+  body.nav-open .navtoggle{display:none}
+  body.nav-open .nav-backdrop{display:block}
+  .sidebar{position:fixed;top:0;left:0;height:100dvh;width:min(82vw,300px);z-index:100;display:flex;flex-direction:column;border:0;border-right:1px solid var(--border);padding:18px 16px 16px;background:var(--surface);backdrop-filter:none;box-shadow:0 20px 60px #0006;transform:translateX(-100%);transition:transform .25s ease;overflow-y:auto}
+  body.nav-open .sidebar{transform:translateX(0)}
+  .brand{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 16px;margin-bottom:12px;border-bottom:1px solid var(--border)}
+  .sidebar-close{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+  #nav{display:grid;gap:4px;overflow-x:visible;padding-bottom:0}
+  #nav button{white-space:normal;flex:none;padding:11px 12px;font-size:13px}
+  .cnt{margin-left:auto;display:inline-block}
+  .side-bottom{display:grid;gap:10px;margin-top:auto}
+  .live{padding:12px}
+  .live small{font-size:10px}
+  .tsw{width:100%;min-width:0}
+}
+
