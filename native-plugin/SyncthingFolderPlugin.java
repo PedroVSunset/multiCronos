@@ -4,7 +4,6 @@ import android.content.Intent;
 import android.net.Uri;
 import android.database.Cursor;
 import android.provider.DocumentsContract;
-import android.provider.OpenableColumns;
 
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.CapacitorPlugin;
@@ -17,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 
 @CapacitorPlugin(name = "SyncthingFolder")
 public class SyncthingFolderPlugin extends Plugin {
-        private Uri folderUri;
+    private Uri folderUri;
 
     @PluginMethod
     public void chooseFolder(PluginCall call) {
@@ -34,13 +33,21 @@ public class SyncthingFolderPlugin extends Plugin {
             if (uri == null) { call.reject("Pasta inválida"); return; }
             int flags = result.getData().getFlags()
                     & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            getContext().getContentResolver().takePersistableUriPermission(uri, flags);
-            folderUri = uri;
-            getContext().getSharedPreferences("multicronos_sync", 0).edit()
-                    .putString("tree_uri", uri.toString()).apply();
-            JSObject out = new JSObject();
-            out.put("name", queryDisplayName(uri));
-            call.resolve(out);
+            if ((flags & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == 0) {
+                call.reject("A pasta selecionada não permite gravação");
+                return;
+            }
+            try {
+                getContext().getContentResolver().takePersistableUriPermission(uri, flags);
+                folderUri = uri;
+                getContext().getSharedPreferences("multicronos_sync", 0).edit()
+                        .putString("tree_uri", uri.toString()).apply();
+                JSObject out = new JSObject();
+                out.put("name", queryDisplayName(uri));
+                call.resolve(out);
+            } catch (Exception e) {
+                call.reject("Não foi possível manter o acesso à pasta selecionada", e);
+            }
         });
     }
 
@@ -53,9 +60,12 @@ public class SyncthingFolderPlugin extends Plugin {
     }
 
     private String queryDisplayName(Uri uri) {
-        try (Cursor c = getContext().getContentResolver().query(uri, null, null, null, null)) {
+        Uri document = DocumentsContract.buildDocumentUriUsingTree(
+                uri, DocumentsContract.getTreeDocumentId(uri));
+        try (Cursor c = getContext().getContentResolver().query(document,
+                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
             if (c != null && c.moveToFirst()) {
-                int i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                int i = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
                 if (i >= 0) return c.getString(i);
             }
         } catch (Exception ignored) {}

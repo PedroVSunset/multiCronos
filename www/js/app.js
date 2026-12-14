@@ -160,7 +160,25 @@ const save=()=>{
   const snapshot=mcStateSnapshot();
   try{localStorage.setItem('mc-v2',JSON.stringify(snapshot.data));}catch{}
   mcWriteIndexedDB(snapshot);
+  mcQueueHistoryFile(snapshot);
 };
+let mcHistoryFileTimer=null;
+let mcHistoryFileQueue=Promise.resolve();
+function mcQueueHistoryFile(snapshot){
+  clearTimeout(mcHistoryFileTimer);
+  mcHistoryFileTimer=setTimeout(async()=>{
+    const p=window.Capacitor?.Plugins?.SyncthingFolder;
+    if(!p)return;
+    const content=JSON.stringify({app:'MultiCronos',formatVersion:1,updatedAt:snapshot.updatedAt,...snapshot.data},null,2);
+    mcHistoryFileQueue=mcHistoryFileQueue.then(()=>p.writeBackup({
+        filename:'MultiCronos_historico.json',
+        content
+      })).catch(err=>{
+      const status=document.querySelector('#mcSyncPanel small');
+      if(status)status.textContent='Falha ao atualizar o histórico na pasta selecionada: '+(err.message||'erro');
+    });
+  },600);
+}
 // Se o armazenamento legado estiver vazio, recupera o último estado do IndexedDB.
 (async()=>{
   try{
@@ -239,9 +257,9 @@ function applyTheme(){const id=THEME_VARS[S.theme]?S.theme:'light',v=THEME_VARS[
 function renderSettings(){return`<div class="setting theme-setting"><div><h3>Modos de tema</h3><p>Escolha uma aparência completa para o MultiCronos.</p></div></div><div class="theme-gallery">${THEMES.map(x=>`<button class="theme-option ${S.theme===x.id?'selected':''}" data-theme="${x.id}"><span class="theme-preview ${x.preview}"><i></i><i></i><i></i></span><span class="theme-name">${x.name}</span><small>${x.desc}</small>${S.theme===x.id?'<b class="theme-check">✓</b>':''}</button>`).join('')}</div><div class="setting quick-theme-setting"><div><h3>Temas principais da barra lateral</h3><p>Escolha exatamente dois temas para os atalhos rápidos no rodapé do menu.</p></div><div class="quick-theme-choices">${THEMES.map(x=>`<label class="quick-theme-choice"><input type="checkbox" data-quicktheme="${x.id}" ${S.quickThemes.includes(x.id)?'checked':''} ${S.quickThemes.includes(x.id)||S.quickThemes.length<2?'':'disabled'}><span class="mini-swatch ${x.preview}"></span><span>${x.name}</span></label>`).join('')}</div></div><div class="setting"><div><h3>Cor de destaque</h3><p>Personalize a cor principal dos botões e detalhes.</p></div><div class="sw">${palette.map(c=>`<button class="swb ${S.accent===c?'on':''}" style="background:${c}" data-accent="${c}" aria-label="${c}"></button>`).join('')}</div></div><div class="setting"><div><h3>Modo foco</h3><p>Ao iniciar um cronômetro, pausa automaticamente os outros.</p></div><button class="tg ${S.exclusive?'on':''}" data-excl aria-label="Modo foco"></button></div><div class="setting"><div><h3>Backup dos dados</h3><p class="muted" style="margin:4px 0 0;font-size:11px">Armazenamento local preparado · sincronização em nuvem será conectada posteriormente.</p><p>Exporte ou importe tudo em JSON. Salvo automaticamente neste navegador.</p><button class="btn" data-create-backup style="margin-top:8px">Criar backup agora</button></div><div class="hbtns"><button class="btn" data-export>${ic('download',15)} Exportar</button><label class="btn" style="cursor:pointer">${ic('upload',15)} Importar<input type="file" accept=".json,.mtb,.xml,application/json,application/xml,text/xml" id="imp" hidden></label></div></div>
 <div class="setting" id="mcSyncPanel">
   <div>
-    <h3>Sincronização com Syncthing</h3>
-    <p>No Chrome, a sincronização funciona por arquivo JSON: exporte o backup, coloque-o na pasta compartilhada do Syncthing usando o gerenciador de arquivos e aguarde a sincronização. No outro dispositivo, importe o JSON recebido.</p>
-    <small style="display:block;color:var(--muted);font-size:12px;margin-top:8px">A versão web não consegue acessar diretamente a pasta do Syncthing em segundo plano. A sincronização é manual e funciona mesmo sem conexão com a internet, desde que o arquivo seja transferido pelo Syncthing.</small>
+    <h3>Pasta de histórico e Syncthing</h3>
+    <p>No Android, selecione a pasta MultiCronos no armazenamento interno para criar e atualizar o histórico automaticamente. O arquivo <code>MultiCronos_historico.json</code> é atualizado quando os dados mudam. Também é possível importar ou exportar um backup para o Syncthing.</p>
+    <small style="display:block;color:var(--muted);font-size:12px;margin-top:8px">O Android exige que a pasta seja escolhida pelo seletor do sistema. Se ela ainda não existir, crie “MultiCronos” no gerenciador de arquivos e selecione-a. No navegador, use a exportação/importação manual.</small>
   </div>
   <div class="hbtns" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
     <button class="btn" id="mcWebSyncChoose">${ic('folder',15)} Escolher pasta</button>
@@ -420,7 +438,7 @@ document.addEventListener('click',async e=>{
   const plugin=()=>window.Capacitor?.Plugins?.SyncthingFolder;
   const status=document.querySelector('#mcSyncPanel small');
   const setStatus=t=>{if(status)status.textContent=t;};
-  if(plugin() && status) status.textContent='No Android, escolha uma pasta compartilhada pelo Syncthing para salvar e importar o backup JSON.';
+  if(plugin() && status) status.textContent='Escolha a pasta MultiCronos no armazenamento interno para salvar o histórico automaticamente.';
   document.getElementById('mcWebSyncChoose')?.addEventListener('click',async()=>{
     const p=plugin();
     if(!p){setStatus('No navegador, use Exportar JSON e mova o arquivo para a pasta Syncthing.');return;}
@@ -435,8 +453,12 @@ document.addEventListener('click',async e=>{
         }
       }else{
         await p.writeBackup({filename:'MultiCronos_backup.json',content:JSON.stringify(window.MultiCronosSync.getData(),null,2)});
-        setStatus('Backup inicial criado na pasta Syncthing.');
       }
+      await p.writeBackup({
+        filename:'MultiCronos_historico.json',
+        content:JSON.stringify({app:'MultiCronos',formatVersion:1,updatedAt:new Date().toISOString(),...window.MultiCronosSync.getData()},null,2)
+      });
+      setStatus('Pasta selecionada: '+(r?.name||'MultiCronos')+'. Histórico salvo e atualizado automaticamente.');
     }catch(err){setStatus('Falha ao acessar a pasta: '+(err.message||'erro'));}
   });
   document.getElementById('mcWebSyncExport')?.addEventListener('click',async()=>{

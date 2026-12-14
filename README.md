@@ -21,11 +21,11 @@ Projeto Capacitor baseado na interface refinada aprovada, com plugin Android par
 - Copia e registra o plugin nativo `SyncthingFolderPlugin`.
 - Compila o APK de depuração e publica como Artifact.
 
-## Syncthing
+## Histórico local e Syncthing
 
-O Syncthing continua sendo um aplicativo separado. Instale e configure-o normalmente. No MultiCronos, escolha a pasta compartilhada pelo seletor do Android. O aplicativo acessa essa pasta usando a permissão concedida pelo seletor do sistema.
+Em **Ajustes**, escolha a pasta `MultiCronos` no armazenamento interno do Android. O app cria e atualiza `MultiCronos_historico.json` automaticamente quando os dados mudam. O Android exige que o acesso seja concedido pelo seletor do sistema; se a pasta ainda não existir, crie-a no gerenciador de arquivos antes de selecioná-la. A versão web não pode gravar diretamente no armazenamento do aparelho.
 
-O arquivo de intercâmbio é `MultiCronos_backup.json`. A sincronização é manual: exporte/grave no aparelho de origem e importe no outro aparelho. Evite editar o mesmo backup simultaneamente em dois aparelhos.
+O Syncthing continua sendo um aplicativo separado. Para sincronizar entre aparelhos, selecione a pasta compartilhada pelo Syncthing e use os botões de importar/exportar backup (`MultiCronos_backup.json`). A sincronização é manual; evite editar o mesmo backup simultaneamente em dois aparelhos.
 
 ## Observações
 

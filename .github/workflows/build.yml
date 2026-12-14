@@ -91,6 +91,14 @@ jobs:
             npx cap add android
           fi
 
+      - name: Instalar plugin Android de arquivos
+        shell: bash
+        run: |
+          ANDROID_APP_SRC="android/app/src/main/java/com/multicronos/app"
+          mkdir -p "$ANDROID_APP_SRC"
+          cp native-plugin/SyncthingFolderPlugin.java "$ANDROID_APP_SRC/"
+          cp native-plugin/MainActivity.java "$ANDROID_APP_SRC/"
+
       - name: Sincronizar Capacitor
         run: npx cap sync android
 
