@@ -5,8 +5,11 @@ import android.net.Uri;
 import android.database.Cursor;
 import android.provider.DocumentsContract;
 
+import androidx.activity.result.ActivityResult;
+
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 
@@ -24,31 +27,35 @@ public class SyncthingFolderPlugin extends Plugin {
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                 | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(call, intent, (result) -> {
-            if (result.getResultCode() != android.app.Activity.RESULT_OK || result.getData() == null) {
-                call.reject("Seleção cancelada");
-                return;
-            }
-            Uri uri = result.getData().getData();
-            if (uri == null) { call.reject("Pasta inválida"); return; }
-            int flags = result.getData().getFlags()
-                    & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            if ((flags & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == 0) {
-                call.reject("A pasta selecionada não permite gravação");
-                return;
-            }
-            try {
-                getContext().getContentResolver().takePersistableUriPermission(uri, flags);
-                folderUri = uri;
-                getContext().getSharedPreferences("multicronos_sync", 0).edit()
-                        .putString("tree_uri", uri.toString()).apply();
-                JSObject out = new JSObject();
-                out.put("name", queryDisplayName(uri));
-                call.resolve(out);
-            } catch (Exception e) {
-                call.reject("Não foi possível manter o acesso à pasta selecionada", e);
-            }
-        });
+        startActivityForResult(call, intent, "chooseFolderResult");
+    }
+
+    @ActivityCallback
+    private void chooseFolderResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || result.getData() == null) {
+            call.reject("Seleção cancelada");
+            return;
+        }
+        Uri uri = result.getData().getData();
+        if (uri == null) { call.reject("Pasta inválida"); return; }
+        int flags = result.getData().getFlags()
+                & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        if ((flags & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == 0) {
+            call.reject("A pasta selecionada não permite gravação");
+            return;
+        }
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(uri, flags);
+            folderUri = uri;
+            getContext().getSharedPreferences("multicronos_sync", 0).edit()
+                    .putString("tree_uri", uri.toString()).apply();
+            JSObject out = new JSObject();
+            out.put("name", queryDisplayName(uri));
+            call.resolve(out);
+        } catch (Exception e) {
+            call.reject("Não foi possível manter o acesso à pasta selecionada", e);
+        }
     }
 
     private Uri getFolderUri() {
