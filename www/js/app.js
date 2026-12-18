@@ -383,9 +383,25 @@ window.MultiCronosSync = {
 // API pública para ações acionadas fora do escopo principal do app.
 window.MultiCronosBackup = {
   async create(){
+    const data=window.MultiCronosSync.getData();
     const ok=await mcCreateBackup('manual');
-    toast(ok?'Backup salvo no histórico':'Não foi possível salvar o backup');
-    return ok;
+    const plugin=window.Capacitor?.Plugins?.SyncthingFolder;
+    if(plugin){
+      try{
+        await plugin.writeBackup({
+          filename:'MultiCronos_backup.json',
+          content:JSON.stringify(data,null,2)
+        });
+        toast('Backup salvo no histórico e na pasta selecionada');
+        return true;
+      }catch(err){
+        toast('Backup local criado, mas falhou ao gravar na pasta: '+(err?.message||'erro'));
+        return false;
+      }
+    }
+    mcDownloadData(data,`MultiCronos_backup_${new Date().toISOString().replace(/[:.]/g,'-')}.json`);
+    toast(ok?'Backup criado e JSON baixado':'JSON baixado; histórico local indisponível');
+    return true;
   },
   async download(id){
     const list=await mcListBackups(),b=list.find(x=>x.id===id);
@@ -415,51 +431,84 @@ document.addEventListener('click',async e=>{
 
 
 
-// Integração com pasta Syncthing no APK; navegador usa exportação/importação de JSON.
-(function mcWebSyncInit(){
-  const plugin=()=>window.Capacitor?.Plugins?.SyncthingFolder;
+// Syncthing: eventos delegados porque a tela de Ajustes é recriada dinamicamente.
+function mcGetFolderPlugin(){
+  return window.Capacitor?.Plugins?.SyncthingFolder || null;
+}
+document.addEventListener('click', async e => {
+  const choose=e.target.closest('#mcWebSyncChoose');
+  const exportBtn=e.target.closest('#mcWebSyncExport');
+  const importBtn=e.target.closest('#mcWebSyncImport');
+  if(!choose&&!exportBtn&&!importBtn)return;
+
   const status=document.querySelector('#mcSyncPanel small');
   const setStatus=t=>{if(status)status.textContent=t;};
-  if(plugin() && status) status.textContent='No Android, escolha uma pasta compartilhada pelo Syncthing para salvar e importar o backup JSON.';
-  document.getElementById('mcWebSyncChoose')?.addEventListener('click',async()=>{
-    const p=plugin();
-    if(!p){setStatus('No navegador, use Exportar JSON e mova o arquivo para a pasta Syncthing.');return;}
-    try{
-      const r=await p.chooseFolder();
-      setStatus('Pasta selecionada: '+(r?.name||'Syncthing'));
-      const existing=await p.readBackup({filename:'MultiCronos_backup.json'});
-      if(existing?.content){
-        if(confirm('Foi encontrado um backup na pasta. Deseja importá-lo? O estado atual será salvo antes.')){
-          await window.MultiCronosSync.importData(JSON.parse(existing.content));
-          setStatus('Backup importado da pasta Syncthing.');
-        }
-      }else{
-        await p.writeBackup({filename:'MultiCronos_backup.json',content:JSON.stringify(window.MultiCronosSync.getData(),null,2)});
-        setStatus('Backup inicial criado na pasta Syncthing.');
-      }
-    }catch(err){setStatus('Falha ao acessar a pasta: '+(err.message||'erro'));}
-  });
-  document.getElementById('mcWebSyncExport')?.addEventListener('click',async()=>{
-    const p=plugin();
-    if(p){
-      try{
-        await p.writeBackup({filename:'MultiCronos_backup.json',content:JSON.stringify(window.MultiCronosSync.getData(),null,2)});
-        setStatus('Backup salvo na pasta Syncthing.');return;
-      }catch(err){setStatus('Falha ao salvar: '+(err.message||'erro'));return;}
-    }
-    document.querySelector('[data-export]')?.click();
-  });
-  document.getElementById('mcWebSyncImport')?.addEventListener('click',async()=>{
-    const p=plugin();
-    if(p){
-      try{
-        const r=await p.readBackup({filename:'MultiCronos_backup.json'});
-        if(!r?.content){setStatus('Nenhum backup encontrado na pasta selecionada.');return;}
-        await window.MultiCronosSync.importData(JSON.parse(r.content));
-        setStatus('Backup importado da pasta Syncthing.');
-      }catch(err){setStatus('Falha ao importar: '+(err.message||'erro'));}
+  const plugin=mcGetFolderPlugin();
+
+  if(choose){
+    if(!plugin){
+      setStatus('Plugin Android não carregado. Gere o APK com SyncthingFolderPlugin registrado na MainActivity.');
       return;
     }
-    document.getElementById('imp')?.click();
-  });
-})();
+    try{
+      const result=await plugin.chooseFolder();
+      setStatus('Pasta selecionada: '+(result?.name||'pasta compartilhada'));
+      const current=await plugin.readBackup({filename:'MultiCronos_backup.json'});
+      if(current?.content){
+        const importIt=confirm('Já existe MultiCronos_backup.json nesta pasta. Deseja importar esse backup? Escolha Cancelar para manter os dados atuais.');
+        if(importIt){
+          await window.MultiCronosSync.importData(JSON.parse(current.content));
+          setStatus('Backup importado com sucesso.');
+        }else{
+          await plugin.writeBackup({filename:'MultiCronos_backup.json',content:JSON.stringify(window.MultiCronosSync.getData(),null,2)});
+          setStatus('Pasta conectada e backup atual gravado.');
+        }
+      }else{
+        await plugin.writeBackup({filename:'MultiCronos_backup.json',content:JSON.stringify(window.MultiCronosSync.getData(),null,2)});
+        setStatus('Pasta conectada. Backup inicial criado.');
+      }
+    }catch(err){
+      setStatus('Não foi possível abrir/gravar a pasta: '+(err?.message||String(err)));
+    }
+    return;
+  }
+
+  if(exportBtn){
+    const content=JSON.stringify(window.MultiCronosSync.getData(),null,2);
+    if(plugin){
+      try{
+        await plugin.writeBackup({filename:'MultiCronos_backup.json',content});
+        setStatus('Backup exportado para a pasta selecionada.');
+      }catch(err){setStatus('Falha ao exportar: '+(err?.message||String(err)));}
+    }else{
+      mcDownloadData(JSON.parse(content),'MultiCronos_backup.json');
+      setStatus('JSON baixado. Mova o arquivo para a pasta compartilhada do Syncthing.');
+    }
+    return;
+  }
+
+  if(importBtn){
+    if(plugin){
+      try{
+        const result=await plugin.readBackup({filename:'MultiCronos_backup.json'});
+        if(!result?.content){setStatus('Não existe MultiCronos_backup.json na pasta selecionada.');return;}
+        await window.MultiCronosSync.importData(JSON.parse(result.content));
+        setStatus('Backup importado com sucesso.');
+      }catch(err){setStatus('Falha ao importar: '+(err?.message||String(err)));}
+    }else{
+      document.getElementById('imp')?.click();
+      setStatus('Selecione o arquivo JSON recebido pelo Syncthing.');
+    }
+  }
+});
+
+// Atualiza a orientação quando Ajustes é renderizado novamente.
+const mcSettingsObserver=new MutationObserver(()=>{
+  const panel=document.getElementById('mcSyncPanel');
+  if(panel && !panel.dataset.pluginHinted){
+    panel.dataset.pluginHinted='1';
+    const status=panel.querySelector('small');
+    if(status && mcGetFolderPlugin()) status.textContent='APK: escolha a pasta compartilhada pelo Syncthing. O acesso fica salvo para os próximos usos.';
+  }
+});
+mcSettingsObserver.observe(document.getElementById('content')||document.body,{childList:true,subtree:true});
