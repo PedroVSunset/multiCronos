@@ -23,9 +23,9 @@ Projeto Capacitor baseado na interface refinada aprovada, com plugin Android par
 
 ## Histórico local e Syncthing
 
-Em **Ajustes**, escolha a pasta `MultiCronos` no armazenamento interno do Android. O app cria e atualiza `MultiCronos_historico.json` automaticamente quando os dados mudam. O Android exige que o acesso seja concedido pelo seletor do sistema; se a pasta ainda não existir, crie-a no gerenciador de arquivos antes de selecioná-la. A versão web não pode gravar diretamente no armazenamento do aparelho.
+Em **Ajustes**, escolha a pasta `MultiCronos` no armazenamento interno do Android. O app mantém os dados localmente e grava `MultiCronos_backup.json` quando você escolhe Exportar ou Criar backup. O Android exige que o acesso seja concedido pelo seletor do sistema; se a pasta ainda não existir, crie-a no gerenciador de arquivos antes de selecioná-la. A versão web não pode gravar diretamente no armazenamento do aparelho.
 
-O Syncthing continua sendo um aplicativo separado. Para sincronizar entre aparelhos, selecione a pasta compartilhada pelo Syncthing e use os botões de importar/exportar backup (`MultiCronos_backup.json`). A sincronização é manual; evite editar o mesmo backup simultaneamente em dois aparelhos.
+O Syncthing continua sendo um aplicativo separado. Para sincronizar entre aparelhos, selecione a pasta compartilhada pelo Syncthing e use os botões de importar/exportar backup (`MultiCronos_backup.json`). A sincronização do arquivo é feita pelo Syncthing; no MultiCronos, use Exportar/Importar para enviar ou receber o JSON. Evite editar o mesmo backup simultaneamente em dois aparelhos.
 
 ## Observações
 
