@@ -385,21 +385,19 @@ window.MultiCronosBackup = {
   async create(){
     const data=window.MultiCronosSync.getData();
     const ok=await mcCreateBackup('manual');
-    const plugin=window.Capacitor?.Plugins?.SyncthingFolder;
-    if(plugin){
+    const content=JSON.stringify(data,null,2);
+    const plugin=mcGetFolderPlugin();
+    if(plugin && typeof plugin.saveBackupFile==='function'){
       try{
-        await plugin.writeBackup({
-          filename:'MultiCronos_backup.json',
-          content:JSON.stringify(data,null,2)
-        });
-        toast('Backup salvo no histórico e na pasta selecionada');
+        await plugin.saveBackupFile({filename:'MultiCronos_backup.json',content});
+        toast(ok?'Backup criado e arquivo salvo':'Arquivo salvo; histórico local indisponível');
         return true;
       }catch(err){
-        toast('Backup local criado, mas falhou ao gravar na pasta: '+(err?.message||'erro'));
+        toast('Não foi possível salvar o arquivo: '+(err?.message||'operação cancelada'));
         return false;
       }
     }
-    mcDownloadData(data,`MultiCronos_backup_${new Date().toISOString().replace(/[:.]/g,'-')}.json`);
+    mcDownloadData(data,'MultiCronos_backup_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json');
     toast(ok?'Backup criado e JSON baixado':'JSON baixado; histórico local indisponível');
     return true;
   },
@@ -420,11 +418,13 @@ window.MultiCronosBackup = {
 
 
 document.addEventListener('click',async e=>{
-  const create=e.target.closest('[data-create-backup]');
+  const target=e.target instanceof Element?e.target:null;
+  if(!target)return;
+  const create=target.closest('[data-create-backup]');
   if(create){await window.MultiCronosBackup?.create();return;}
-  const download=e.target.closest('[data-bkp-download]');
+  const download=target.closest('[data-bkp-download]');
   if(download){await window.MultiCronosBackup?.download(download.dataset.bkpDownload);return;}
-  const restore=e.target.closest('[data-bkp-restore]');
+  const restore=target.closest('[data-bkp-restore]');
   if(restore){await window.MultiCronosBackup?.restore(restore.dataset.bkpRestore);}
 });
 
@@ -433,12 +433,16 @@ document.addEventListener('click',async e=>{
 
 // Syncthing: eventos delegados porque a tela de Ajustes é recriada dinamicamente.
 function mcGetFolderPlugin(){
-  return window.Capacitor?.Plugins?.SyncthingFolder || null;
+  const plugins=window.Capacitor?.Plugins;
+  const plugin=plugins?.SyncthingFolder || plugins?.syncthingFolder || null;
+  return plugin && typeof plugin.chooseFolder==='function' ? plugin : null;
 }
 document.addEventListener('click', async e => {
-  const choose=e.target.closest('#mcWebSyncChoose');
-  const exportBtn=e.target.closest('#mcWebSyncExport');
-  const importBtn=e.target.closest('#mcWebSyncImport');
+  const target=e.target instanceof Element?e.target:null;
+  if(!target)return;
+  const choose=target.closest('#mcWebSyncChoose');
+  const exportBtn=target.closest('#mcWebSyncExport');
+  const importBtn=target.closest('#mcWebSyncImport');
   if(!choose&&!exportBtn&&!importBtn)return;
 
   const status=document.querySelector('#mcSyncPanel small');
