@@ -31,7 +31,7 @@ public class SyncthingFolderPlugin extends Plugin {
     }
 
     @ActivityCallback
-    private void chooseFolderResult(PluginCall call, ActivityResult result) {
+    public void chooseFolderResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         if (result.getResultCode() != android.app.Activity.RESULT_OK || result.getData() == null) {
             call.reject("Seleção cancelada");
@@ -79,6 +79,35 @@ public class SyncthingFolderPlugin extends Plugin {
         return "Pasta Syncthing";
     }
 
+    @PluginMethod
+    public void saveBackupFile(PluginCall call) {
+        String content = call.getString("content");
+        String filename = call.getString("filename");
+        if (content == null) { call.reject("Conteúdo ausente"); return; }
+        if (filename == null || filename.isEmpty()) filename = "MultiCronos_backup.json";
+        call.setKeepAlive(true);
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, filename);
+        startActivityForResult(call, intent, "saveBackupFileResult");
+    }
+
+    @ActivityCallback
+    public void saveBackupFileResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            call.reject("Salvamento cancelado"); return;
+        }
+        String content = call.getString("content");
+        if (content == null) { call.reject("Conteúdo ausente"); return; }
+        try (OutputStream out = getContext().getContentResolver().openOutputStream(result.getData().getData(), "wt")) {
+            if (out == null) throw new IOException("Não foi possível abrir o arquivo");
+            out.write(content.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            JSObject response = new JSObject(); response.put("ok", true); call.resolve(response);
+        } catch (Exception e) { call.reject("Falha ao salvar o backup", e); }
+    }
     @PluginMethod
     public void writeBackup(PluginCall call) {
         Uri tree = getFolderUri();
